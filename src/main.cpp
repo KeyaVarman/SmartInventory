@@ -1,10 +1,14 @@
+
 #include "../include/csv_reader.h"
 #include "../include/data_processor.h"
 #include "../include/forecaster.h"
 #include "../include/evaluator.h"
 #include "../include/inventory_manager.h"
-#include <unordered_map>
+#include "../include/report_generator.h"
+#include "../include/trend_analyzer.h"
+#include "../include/slow_moving.h"
 
+#include <unordered_map>
 #include <iostream>
 #include <iomanip>
 #include <vector>
@@ -15,163 +19,134 @@ using namespace std;
 
 int main() {
 
-    // STEP 1: Read the sales dataset
-
-    vector<Transaction> transactions =
-        readCSV("data/sales.csv");
+    // Read sales transactions
+    vector<Transaction> transactions = readCSV("data/sales.csv");
 
     if (transactions.empty()) {
-
         cout << "No transactions found!" << endl;
         return 1;
     }
 
+    // Process sales data
+    vector<ProductSales> products = processTransactions(transactions, 30);
 
-    // STEP 2: Process and clean transactions
+    // Read inventory data
+    vector<InventoryItem> inventory = readInventoryCSV("data/inventory.csv");
 
-    vector<ProductSales> products =
-        processTransactions(transactions, 30);
+    unordered_map<string, InventoryItem> inventoryMap;
 
-     // STEP 3: Load current inventory
+    for (const InventoryItem& item : inventory) {
+        inventoryMap[item.productID] = item;
+    }
 
-     vector<InventoryItem> inventory =
-          readInventoryCSV("data/inventory.csv");
-
-     // Create a lookup table using ProductID
-
-          unordered_map<string, InventoryItem> inventoryMap;
-
-          for (const InventoryItem& item : inventory) {
-               inventoryMap[item.productID] = item;
-          }
-
-
-    // STEP 4: Generate forecasts
-
-    cout << "\nDEMAND FORECASTING RESULTS\n";
+    vector<InventoryResult> inventoryResults;
 
     cout << fixed << setprecision(2);
 
+    cout << "\n========== DEMAND FORECASTING RESULTS ==========\n";
+
     for (const ProductSales& product : products) {
 
-        ForecastResult forecast =
-            forecastDemand(product, 7);
+        // Demand forecasting
+        ForecastResult forecast = forecastDemand(product, 7);
 
-     // STEP 4: INVENTORY MANAGEMENT INTEGRATION
+        // Demand trend analysis
+        TrendResult trend = analyzeDemandTrend(product);
 
-auto inventoryEntry =
-    inventoryMap.find(product.stockCode);
+        cout << "\n========== DEMAND TREND ANALYSIS ==========\n";
+        cout << "Product ID: " << product.stockCode << endl;
+        cout << "Trend: " << trend.trend << endl;
+        cout << "Previous 7-Day Average: "
+             << trend.previousAverage << endl;
+        cout << "Recent 7-Day Average: "
+             << trend.recentAverage << endl;
+        cout << "Demand Change: "
+             << trend.percentageChange << "%" << endl;
 
-if (inventoryEntry != inventoryMap.end()) {
+        // Inventory management
+        auto inventoryEntry = inventoryMap.find(product.stockCode);
 
-    // Use historical daily sales for inventory calculations
+        if (inventoryEntry != inventoryMap.end()) {
 
-    vector<int> dailyQuantities;
+            vector<int> dailyQuantities;
 
-    for (const DailySale& sale : product.dailySales) {
-        dailyQuantities.push_back(sale.quantity);
-    }
+            for (const DailySale& sale : product.dailySales) {
+                dailyQuantities.push_back(sale.quantity);
+            }
 
-    // Use Weighted Moving Average for inventory prediction
+            InventoryResult decision = calculateInventoryDecision(
+                inventoryEntry->second,
+                forecast.wmaDailyDemand,
+                dailyQuantities
+            );
 
-    InventoryResult decision =
-        calculateInventoryDecision(
-            inventoryEntry->second,
-            forecast.wmaDailyDemand,
-            dailyQuantities
-        );
+            inventoryResults.push_back(decision);
 
-    // Display inventory recommendations
+            cout << "\n========== INVENTORY MANAGEMENT ==========\n";
+            cout << "Current Stock: "
+                 << decision.currentStock << endl;
+            cout << "Lead Time: "
+                 << decision.leadTime << " days" << endl;
+            cout << "Predicted Daily Demand: "
+                 << decision.predictedDailyDemand << endl;
+            cout << "Safety Stock: "
+                 << decision.safetyStock << endl;
+            cout << "Reorder Point: "
+                 << decision.reorderPoint << endl;
+            cout << "Target Stock: "
+                 << decision.targetStock << endl;
+            cout << "Recommended Order Quantity: "
+                 << decision.recommendedOrder << endl;
+            cout << "Inventory Status: "
+                 << decision.status << endl;
 
-    cout << "\n========== INVENTORY MANAGEMENT ==========\n";
+        } else {
+            cout << "\nInventory information unavailable for Product ID: "
+                 << product.stockCode << endl;
+        }
 
-    cout << "Current Stock: "
-         << decision.currentStock << endl;
-
-    cout << "Lead Time: "
-         << decision.leadTime << " days" << endl;
-
-    cout << "Predicted Daily Demand: "
-         << decision.predictedDailyDemand << endl;
-
-    cout << "Safety Stock: "
-         << decision.safetyStock << endl;
-
-    cout << "Reorder Point: "
-         << decision.reorderPoint << endl;
-
-    cout << "Target Stock: "
-         << decision.targetStock << endl;
-
-    cout << "Recommended Order Quantity: "
-         << decision.recommendedOrder << endl;
-
-    cout << "Inventory Status: "
-         << decision.status << endl;
-}
-else {
-    cout << "\nInventory information unavailable for Product ID: "
-         << product.stockCode << endl;
-}
-
+        // Product information
         cout << "\n----------------------------------\n";
-
-        cout << "Product ID: "
-             << product.stockCode << endl;
-
-        cout << "Product Name: "
-             << product.description << endl;
-
+        cout << "Product ID: " << product.stockCode << endl;
+        cout << "Product Name: " << product.description << endl;
         cout << "Total Historical Sales: "
              << product.totalUnitsSold << endl;
 
+        // Simple Moving Average
         cout << "\nSimple Moving Average:\n";
-
         cout << "Predicted Daily Demand: "
              << forecast.smaDailyDemand << endl;
-
         cout << "Predicted 7-Day Demand: "
              << forecast.smaWeeklyDemand << endl;
 
+        // Weighted Moving Average
         cout << "\nWeighted Moving Average:\n";
-
         cout << "Predicted Daily Demand: "
              << forecast.wmaDailyDemand << endl;
-
         cout << "Predicted 7-Day Demand: "
              << forecast.wmaWeeklyDemand << endl;
 
-
-        // STEP 5: HISTORICAL BACKTESTING
-
+        // Historical forecast evaluation
         const int window = 7;
         const int testDays = 7;
 
-        const vector<DailySale>& sales =
-            product.dailySales;
+        const vector<DailySale>& sales = product.dailySales;
 
         if (sales.size() <= window) {
-
-            cout << "\nInsufficient historical data "
-                 << "for evaluation.\n";
-
+            cout << "\nInsufficient historical data for evaluation.\n";
             continue;
         }
 
         int startIndex = max(
             window,
-            (int)sales.size() - testDays
+            static_cast<int>(sales.size()) - testDays
         );
 
         vector<double> actual;
         vector<double> smaPredicted;
         vector<double> wmaPredicted;
 
-        // Predict each test day using only earlier days
-
-        for (int i = startIndex;
-             i < (int)sales.size();
-             i++) {
+        for (int i = startIndex; i < static_cast<int>(sales.size()); i++) {
 
             vector<DailySale> history(
                 sales.begin(),
@@ -179,74 +154,98 @@ else {
             );
 
             ProductSales historicalProduct = product;
-
             historicalProduct.dailySales = history;
 
-            ForecastResult prediction =
-                forecastDemand(historicalProduct, window);
+            ForecastResult prediction = forecastDemand(
+                historicalProduct,
+                window
+            );
 
             actual.push_back(sales[i].quantity);
-
-            smaPredicted.push_back(
-                prediction.smaDailyDemand
-            );
-
-            wmaPredicted.push_back(
-                prediction.wmaDailyDemand
-            );
+            smaPredicted.push_back(prediction.smaDailyDemand);
+            wmaPredicted.push_back(prediction.wmaDailyDemand);
         }
 
+        EvaluationResult smaEvaluation = evaluateForecast(
+            actual,
+            smaPredicted
+        );
 
-        // STEP 6: EVALUATE SMA
+        EvaluationResult wmaEvaluation = evaluateForecast(
+            actual,
+            wmaPredicted
+        );
 
-        EvaluationResult smaEvaluation =
-            evaluateForecast(actual, smaPredicted);
-
-        // STEP 7: EVALUATE WMA
-
-        EvaluationResult wmaEvaluation =
-            evaluateForecast(actual, wmaPredicted);
-
-
-        // STEP 8: DISPLAY EVALUATION RESULTS
-
-        cout << "\nFORECAST EVALUATION\n";
+        cout << "\n========== FORECAST EVALUATION ==========\n";
 
         cout << "\nSimple Moving Average Evaluation:\n";
-
-        cout << "MAE: "
-             << smaEvaluation.mae << endl;
-
-        cout << "MSE: "
-             << smaEvaluation.mse << endl;
-
-        cout << "RMSE: "
-             << smaEvaluation.rmse << endl;
-
-        cout << "MAPE: "
-             << smaEvaluation.mape << "%" << endl;
-
+        cout << "MAE: " << smaEvaluation.mae << endl;
+        cout << "MSE: " << smaEvaluation.mse << endl;
+        cout << "RMSE: " << smaEvaluation.rmse << endl;
+        cout << "MAPE: " << smaEvaluation.mape << "%" << endl;
 
         cout << "\nWeighted Moving Average Evaluation:\n";
-
-        cout << "MAE: "
-             << wmaEvaluation.mae << endl;
-
-        cout << "MSE: "
-             << wmaEvaluation.mse << endl;
-
-        cout << "RMSE: "
-             << wmaEvaluation.rmse << endl;
-
-        cout << "MAPE: "
-             << wmaEvaluation.mape << "%" << endl;
+        cout << "MAE: " << wmaEvaluation.mae << endl;
+        cout << "MSE: " << wmaEvaluation.mse << endl;
+        cout << "RMSE: " << wmaEvaluation.rmse << endl;
+        cout << "MAPE: " << wmaEvaluation.mape << "%" << endl;
 
         cout << "Evaluation samples: "
              << smaEvaluation.sampleCount << endl;
     }
 
-    cout << "\nForecasting and Evaluation completed!"
-         << endl;
+    // Generate inventory report
+    cout << "\n========== INVENTORY REPORT ==========\n";
+
+    if (generateInventoryReport(
+            inventoryResults,
+            "inventory_report.csv"
+        )) {
+        cout << "Inventory report generated successfully!\n";
+    } else {
+        cout << "Failed to generate inventory report!\n";
+    }
+
+    // Slow-moving product detection
+    cout << "\n========== SLOW-MOVING PRODUCT ANALYSIS ==========\n";
+
+    const double slowMovingThreshold = 50.0;
+
+    vector<SlowMovingResult> slowMovingProducts =
+        detectSlowMovingProducts(products, slowMovingThreshold);
+
+    if (slowMovingProducts.empty()) {
+
+        cout << "No slow-moving products detected.\n";
+
+    } else {
+
+        cout << "\nProducts with average daily sales below "
+             << slowMovingThreshold << " units:\n\n";
+
+        for (const SlowMovingResult& item : slowMovingProducts) {
+
+            cout << "Product ID: " << item.productID << endl;
+            cout << "Product Name: " << item.productName << endl;
+            cout << "Average Daily Sales: "
+                 << item.averageDailySales << endl;
+            cout << "Status: " << item.status << endl;
+
+            cout << "----------------------------------\n";
+        }
+    }
+
+    // Generate slow-moving products CSV report
+    if (generateSlowMovingReport(
+            slowMovingProducts,
+            "slow_moving_report.csv"
+        )) {
+        cout << "\nSlow-moving products report generated successfully!\n";
+    } else {
+        cout << "\nFailed to generate slow-moving products report!\n";
+    }
+
+    cout << "\nForecasting and Inventory Analysis completed!\n";
 
     return 0;
 }
