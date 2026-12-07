@@ -1,0 +1,6 @@
+# Generated executable
+inventory_new.exe
+
+# Generated reports
+inventory_report.csv
+slow_moving_report.csv
