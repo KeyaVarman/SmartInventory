@@ -14,13 +14,13 @@ struct ProductAccumulator {
 
 string convertDate(string date) {
 
-    int month, day, year;
+    int day, month, year;
     int hour, minute;
 
     int result = sscanf(
         date.c_str(),
-        "%d/%d/%d %d:%d",
-        &month, &day, &year, &hour, &minute
+        "%d-%d-%d %d:%d",
+        &day, &month, &year, &hour, &minute
     );
 
     if (result != 5) {
@@ -66,6 +66,7 @@ string convertDate(string date) {
 
     return string(buffer);
 }
+
 string nextDate(string date) {
     int year, month, day;
     if (sscanf(date.c_str(),"%d-%d-%d",&year, &month, &day) != 3) {
@@ -83,7 +84,8 @@ string nextDate(string date) {
 vector<ProductSales> processTransactions(
     const vector<Transaction>& transactions,
     int topN
-) {unordered_map<string, ProductAccumulator> products;
+) {
+    unordered_map<string, ProductAccumulator> products;
     string firstDate = "9999-99-99";
     string lastDate = "0000-00-00";
     int cancelledCount = 0;
@@ -131,7 +133,7 @@ vector<ProductSales> processTransactions(
         if (p.description.empty()) {
             p.description = "Unknown product";
         }
-        p.totalUnitsSold =entry.second.totalUnitsSold;
+        p.totalUnitsSold = entry.second.totalUnitsSold;
         for (const auto& daily : entry.second.dailyTotals) {
             DailySale sale;
             sale.date = daily.first;

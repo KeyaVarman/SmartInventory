@@ -83,7 +83,7 @@ double weightedMovingAverage(
     for (int i = startIndex; i < endIndex; i++) {
 
         weightedTotal +=
-            sales[i].quantity * weight;
+            static_cast<double>(sales[i].quantity) * weight;
 
         totalWeight += weight;
 
