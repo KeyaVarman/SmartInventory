@@ -2,6 +2,8 @@
 #include "../include/data_processor.h"
 #include "../include/forecaster.h"
 #include "../include/evaluator.h"
+#include "../include/inventory_manager.h"
+#include <unordered_map>
 
 #include <iostream>
 #include <iomanip>
@@ -30,8 +32,21 @@ int main() {
     vector<ProductSales> products =
         processTransactions(transactions, 30);
 
+     // STEP 3: Load current inventory
 
-    // STEP 3: Generate forecasts
+     vector<InventoryItem> inventory =
+          readInventoryCSV("data/inventory.csv");
+
+     // Create a lookup table using ProductID
+
+          unordered_map<string, InventoryItem> inventoryMap;
+
+          for (const InventoryItem& item : inventory) {
+               inventoryMap[item.productID] = item;
+          }
+
+
+    // STEP 4: Generate forecasts
 
     cout << "\nDEMAND FORECASTING RESULTS\n";
 
@@ -41,6 +56,63 @@ int main() {
 
         ForecastResult forecast =
             forecastDemand(product, 7);
+
+     // STEP 4: INVENTORY MANAGEMENT INTEGRATION
+
+auto inventoryEntry =
+    inventoryMap.find(product.stockCode);
+
+if (inventoryEntry != inventoryMap.end()) {
+
+    // Use historical daily sales for inventory calculations
+
+    vector<int> dailyQuantities;
+
+    for (const DailySale& sale : product.dailySales) {
+        dailyQuantities.push_back(sale.quantity);
+    }
+
+    // Use Weighted Moving Average for inventory prediction
+
+    InventoryResult decision =
+        calculateInventoryDecision(
+            inventoryEntry->second,
+            forecast.wmaDailyDemand,
+            dailyQuantities
+        );
+
+    // Display inventory recommendations
+
+    cout << "\n========== INVENTORY MANAGEMENT ==========\n";
+
+    cout << "Current Stock: "
+         << decision.currentStock << endl;
+
+    cout << "Lead Time: "
+         << decision.leadTime << " days" << endl;
+
+    cout << "Predicted Daily Demand: "
+         << decision.predictedDailyDemand << endl;
+
+    cout << "Safety Stock: "
+         << decision.safetyStock << endl;
+
+    cout << "Reorder Point: "
+         << decision.reorderPoint << endl;
+
+    cout << "Target Stock: "
+         << decision.targetStock << endl;
+
+    cout << "Recommended Order Quantity: "
+         << decision.recommendedOrder << endl;
+
+    cout << "Inventory Status: "
+         << decision.status << endl;
+}
+else {
+    cout << "\nInventory information unavailable for Product ID: "
+         << product.stockCode << endl;
+}
 
         cout << "\n----------------------------------\n";
 
@@ -70,7 +142,7 @@ int main() {
              << forecast.wmaWeeklyDemand << endl;
 
 
-        // STEP 4: HISTORICAL BACKTESTING
+        // STEP 5: HISTORICAL BACKTESTING
 
         const int window = 7;
         const int testDays = 7;
@@ -125,18 +197,18 @@ int main() {
         }
 
 
-        // STEP 5: EVALUATE SMA
+        // STEP 6: EVALUATE SMA
 
         EvaluationResult smaEvaluation =
             evaluateForecast(actual, smaPredicted);
 
-        // STEP 6: EVALUATE WMA
+        // STEP 7: EVALUATE WMA
 
         EvaluationResult wmaEvaluation =
             evaluateForecast(actual, wmaPredicted);
 
 
-        // STEP 7: DISPLAY EVALUATION RESULTS
+        // STEP 8: DISPLAY EVALUATION RESULTS
 
         cout << "\nFORECAST EVALUATION\n";
 

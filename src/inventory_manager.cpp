@@ -6,7 +6,7 @@
 #include <sstream>
 #include <cmath>
 #include <algorithm>
-
+#include <stdexcept>
 using namespace std;
 
 
@@ -29,8 +29,11 @@ vector<InventoryItem> readInventoryCSV(
 
     string line;
 
-    // Skip header
+    // Skip empty lines and header
     getline(file, line);
+    if (line.empty()) {
+        getline(file, line);
+    }
 
     while (getline(file, line)) {
 
@@ -118,6 +121,9 @@ InventoryResult calculateInventoryDecision(
     double predictedDailyDemand,
     const vector<int>& dailySales
 ) {
+    if (item.currentStock < 0 || item.leadTime < 0) {
+    throw invalid_argument("Invalid inventory: negative stock or lead time");
+}
 
     InventoryResult result;
 
